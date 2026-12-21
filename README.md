@@ -20,7 +20,7 @@ A Manifest V3 Chrome extension that automatically clicks a button on a web page.
 | File | Role |
 |---|---|
 | `manifest.json` | Permissions, content script, shortcut |
-| `popup/` | Settings window (HTML + JS) |
+| `popup.html`, `popup.js` | Settings window |
 | `content.js` | Runs in every frame; finds and clicks the button |
 | `background.js` | Badge, keyboard shortcut, cleanup |
 
