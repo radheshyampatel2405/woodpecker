@@ -60,7 +60,7 @@ chrome.runtime.onMessage.addListener((msg) => {
 
   if (msg.type === "CLICK_LIMIT_REACHED") {
     // running = false and finished = true in one write; the badge follows.
-    setState({ running: false, finished: true }).then(syncBadge);
+    setState({ running: false, finished: true, stopReason: "" }).then(syncBadge);
   } else if (msg.type === "STARTED" || msg.type === "STOPPED") {
     syncBadge();
   }
@@ -104,7 +104,7 @@ function effectiveSettings(s) {
 }
 
 async function stopRun(tabId) {
-  await setState({ running: false, finished: false });
+  await setState({ running: false, finished: false, stopReason: "" });
   if (tabId != null) {
     try {
       await chrome.tabs.sendMessage(tabId, { type: "STOP" });
@@ -135,7 +135,7 @@ chrome.commands.onCommand.addListener(async (command) => {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab || tab.id == null) return;
 
-  await setState({ running: true, finished: false, tabId: tab.id });
+  await setState({ running: true, finished: false, stopReason: "", lastBeatAt: Date.now(), tabId: tab.id });
   try {
     await sendToTab(tab.id, { type: "START", ...settings });
   } catch (_) {
@@ -149,7 +149,9 @@ chrome.commands.onCommand.addListener(async (command) => {
 // ---------------------------------------------------------------------
 async function resetIfTrackedTab(tabId) {
   const { tabId: trackedId, running } = await chrome.storage.local.get(["tabId", "running"]);
-  if (running && trackedId === tabId) await setState({ running: false, finished: false });
+  if (running && trackedId === tabId) {
+    await setState({ running: false, finished: false, stopReason: "The tab was closed, so the run stopped." });
+  }
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => resetIfTrackedTab(tabId));
@@ -176,7 +178,12 @@ async function verifyTrackedTab(tabId) {
   const again = await chrome.storage.local.get(["tabId", "running"]);
   if (!again.running || again.tabId !== tabId) return;
   if (await pageIsRunning(tabId)) return;
-  await setState({ running: false, finished: false });
+  await setState({
+    running: false,
+    finished: false,
+    stopReason:
+      "The page was reloaded, or Chrome put it to sleep, so the run stopped. Turn off Memory Saver and Sleeping tabs for this site, then start again.",
+  });
 }
 
 chrome.tabs.onUpdated.addListener((tabId, info) => {
@@ -185,7 +192,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 
 // On browser start / extension (re)load, nothing is running.
 async function resetAll() {
-  await setState({ running: false, finished: false });
+  await setState({ running: false, finished: false, stopReason: "" });
   await syncBadge();
 }
 chrome.runtime.onStartup.addListener(resetAll);

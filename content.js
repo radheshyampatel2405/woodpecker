@@ -163,10 +163,11 @@
   function rowSignature(el) {
     const sel = config.selectors[0];
     let row = el;
+    // Checking the neighbours is enough (rows sit next to each other). Looking at
+    // every sibling made each click O(rows²), which was ~0.2 s per click on 1,500 rows.
+    const isKin = (s, n) => !!s && s.tagName === n.tagName && (s.matches(sel) || !!s.querySelector(sel));
     for (let n = el, depth = 0; n.parentElement && depth < 8; n = n.parentElement, depth++) {
-      const p = n.parentElement;
-      const other = Array.from(p.children).some((c) => c !== n && c.tagName === n.tagName && (c.matches(sel) || c.querySelector(sel)));
-      if (other) {
+      if (isKin(n.previousElementSibling, n) || isKin(n.nextElementSibling, n)) {
         row = n;
         break;
       }
@@ -207,12 +208,28 @@
 
   // "Click each once" mode: true when we already clicked something and every
   // matching button has been clicked (or there are none left at all).
-  function nothingLeft() {
-    if (!config.onceEach || clickCount === 0) return false;
+  // A button the page has already disabled (sent in an earlier session) also counts as done.
+  // An empty list means the page isn't ready yet, so we keep waiting.
+  function isDisabledEl(el) {
     try {
-      const list = document.querySelectorAll(config.selectors[0]);
-      for (let i = 0; i < list.length; i++) if (!alreadyClicked(list[i])) return false;
+      if (el.matches(":disabled")) return true;
     } catch (_) {}
+    return el.getAttribute("aria-disabled") === "true";
+  }
+
+  function nothingLeft() {
+    if (!config.onceEach) return false;
+    let list;
+    try {
+      list = document.querySelectorAll(config.selectors[0]);
+    } catch (_) {
+      return false;
+    }
+    if (list.length === 0) return false;
+    for (let i = 0; i < list.length; i++) {
+      if (alreadyClicked(list[i]) || isDisabledEl(list[i])) continue;
+      return false;
+    }
     return true;
   }
 
@@ -242,6 +259,14 @@
     el.dispatchEvent(new PointerEvent("pointerup", { ...base, ...ptr, buttons: 0 }));
     el.dispatchEvent(new MouseEvent("mouseup", { ...base, buttons: 0, detail: 1 }));
     el.dispatchEvent(new MouseEvent("click", { ...base, buttons: 0, detail: 1 }));
+  }
+
+  // Remember when we last clicked, so the popup can tell when a run has stalled
+  // (for example, when Chrome has paused the tab while it was hidden).
+  function beat() {
+    try {
+      chrome.storage.local.set({ lastBeatAt: Date.now() }).catch(() => {});
+    } catch (_) {}
   }
 
   // One round = config.perRound clicks; every click counts toward the limit.
@@ -392,6 +417,7 @@
     if (config.selectors.length === 1) {
       const sig = signatureBeforeClick(el);
       doRound(el);
+      beat();
       if (config.onceEach) rememberClicked(el, sig);
       if (clickCount >= config.maxClicks) {
         limitReached();
@@ -408,6 +434,7 @@
     } catch (err) {
       console.warn("[Woodpecker]", err);
     }
+    beat();
 
     if (stepIndex < config.selectors.length - 1) {
       stepIndex += 1;
@@ -609,6 +636,7 @@
     if (!el) return;
     if (el.tagName === "IFRAME" || el.tagName === "FRAME") return;
     const selector = buildSelector(el, e.shiftKey);
+    const matches = countMatches(selector);
     finishPicking();
     // Put the pick into the slot the popup asked for (button 1, 2, 3 …).
     chrome.storage.local
@@ -621,7 +649,10 @@
         return chrome.storage.local.set({ selectors: arr, selector: arr[0] });
       })
       .catch(() => {});
-    showToast(`Selector saved:\n${selector}\nOpen the extension to continue.`);
+    // A class-based selector (Shift+click) can match more than the buttons you meant.
+    showToast(
+      `Selector saved (matches ${matches} button${matches === 1 ? "" : "s"} in this frame):\n${selector}\nOpen the extension to continue.`
+    );
   }
 
   function onPickKey(e) {

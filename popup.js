@@ -43,6 +43,8 @@ const DEFAULTS = {
   perRound: 1,
   onceEach: false,
   running: false,
+  stopReason: "",
+  lastBeatAt: 0,
 };
 
 // The ordered list of button selectors shown in the form.
@@ -266,7 +268,9 @@ async function sendToTab(tabId, message) {
 }
 
 // Live counter: shows progress while the popup is open.
-function renderStatus(s) {
+// idleMs: time since the last click (from storage). Shown as a warning when the
+// run looks frozen, which usually means Chrome paused the hidden tab.
+function renderStatus(s, idleMs = 0, stallMs = Infinity) {
   if (!s) return;
   const total = s.maxClicks || 0;
   const showBar = s.running || s.finished;
@@ -280,6 +284,12 @@ function renderStatus(s) {
 
   if (s.running && s.waiting) {
     setStatus(`Waiting for button ${s.step || 1}… ${s.clickCount} / ${total} ${noun}`);
+  } else if (s.running && idleMs > stallMs) {
+    setStatus(
+      `No click for ${Math.round(idleMs / 1000)} s. Chrome may be pausing this tab. ` +
+        "Keep the tab open, and turn off Memory Saver and Sleeping tabs for this site.",
+      true
+    );
   } else if (s.running) {
     setStatus(
       multi
@@ -292,18 +302,26 @@ function renderStatus(s) {
 }
 
 async function refreshStatus() {
-  const { tabId } = await chrome.storage.local.get("tabId");
-  if (tabId == null) return;
+  const st = await chrome.storage.local.get(["tabId", "lastBeatAt", "mode", "unit", "interval", "maxDelay"]);
+  if (st.tabId == null) return;
   let s;
   try {
-    s = await chrome.tabs.sendMessage(tabId, { type: "GET_STATUS" });
+    s = await chrome.tabs.sendMessage(st.tabId, { type: "GET_STATUS" });
   } catch (_) {
     return; // tab closed, navigated, or content script not loaded
   }
-  renderStatus(s);
+  // Stored values are in the chosen unit (seconds or minutes).
+  const factor = st.unit === "minutes" ? 60000 : 1000;
+  const delayMs = (st.mode === "random" ? Number(st.maxDelay) || 8 : Number(st.interval) || 5) * factor;
+  const stallMs = Math.max(15000, delayMs * 4);
+  const idleMs = st.lastBeatAt ? Date.now() - st.lastBeatAt : 0;
+  renderStatus(s, idleMs, stallMs);
 }
 
+let starting = false; // ignore a second click while Start is being handled
+
 async function onStart() {
+  if (starting) return;
   const result = readSettings();
   if (!result.ok) {
     setStatus(result.error, true);
@@ -316,6 +334,26 @@ async function onStart() {
     return;
   }
 
+  starting = true;
+  try {
+    await startRun(result, tab);
+  } finally {
+    starting = false;
+  }
+}
+
+async function startRun(result, tab) {
+  // Only one run at a time. If another tab is still running, stop it first;
+  // otherwise it would keep clicking with no way to stop it from here.
+  const prev = await chrome.storage.local.get(["running", "tabId"]);
+  if (prev.running && prev.tabId != null && prev.tabId !== tab.id) {
+    try {
+      await chrome.tabs.sendMessage(prev.tabId, { type: "STOP" });
+    } catch (_) {
+      /* that tab was closed or reloaded: nothing to stop */
+    }
+  }
+
   const { settings, display } = result;
   // Store what the user typed (unit + values as shown, 0 stays 0); send seconds and the effective limit.
   const rawMax = Math.max(0, parseInt(els.maxClicks.value, 10) || 0);
@@ -326,6 +364,8 @@ async function onStart() {
     maxClicks: rawMax,
     running: true,
     finished: false,
+    stopReason: "",
+    lastBeatAt: Date.now(),
     tabId: tab.id,
   });
 
@@ -405,10 +445,13 @@ async function reconcile() {
     }
   }
   if (!alive) {
-    await chrome.storage.local.set({ running: false, finished: false });
+    await chrome.storage.local.set({
+      running: false,
+      finished: false,
+      stopReason: "The page was reloaded, or Chrome put it to sleep, so the run stopped.",
+    });
     updateRunningUI(false);
     els.progress.classList.add("hidden");
-    setStatus("");
   }
 }
 
@@ -419,6 +462,7 @@ async function init() {
   s.perRound = Math.min(MAX_PER_ROUND, Math.max(1, parseInt(s.perRound, 10) || 1));
   populateForm(s);
   if (s.running) setStatus("Running…");
+  else if (s.stopReason) setStatus(s.stopReason, true);
 
   els.mode.addEventListener("change", updateModeUI);
   els.unit.addEventListener("change", updateUnitUI);
@@ -456,6 +500,10 @@ async function init() {
     if (changes.running) {
       updateRunningUI(!!changes.running.newValue);
       refreshStatus();
+    }
+    // Explain why a run stopped on its own (page reloaded, tab closed, etc.).
+    if (changes.stopReason && changes.stopReason.newValue && !(changes.running && changes.running.newValue)) {
+      setStatus(changes.stopReason.newValue, true);
     }
   });
 
