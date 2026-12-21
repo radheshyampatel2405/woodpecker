@@ -105,7 +105,7 @@
   }
 
   // Holding a Web Lock helps stop Chrome from freezing a hidden tab.
-  const lockName = "auto-button-clicker-" + Math.random().toString(36).slice(2);
+  const lockName = "woodpecker-" + Math.random().toString(36).slice(2);
   let lockWanted = false;
   let releaseLock = null;
 
@@ -152,7 +152,7 @@
         if (isClickable(list[i])) return list[i];
       }
     } catch (err) {
-      console.warn("[Auto Button Clicker] bad selector:", err);
+      console.warn("[Woodpecker] bad selector:", err);
     }
     return null;
   }
@@ -251,7 +251,7 @@
       try {
         fullClick(el);
       } catch (err) {
-        console.warn("[Auto Button Clicker]", err);
+        console.warn("[Woodpecker]", err);
       }
       clickCount += 1;
       if (clickCount >= config.maxClicks) break;
@@ -406,7 +406,7 @@
     try {
       fullClick(el);
     } catch (err) {
-      console.warn("[Auto Button Clicker]", err);
+      console.warn("[Woodpecker]", err);
     }
 
     if (stepIndex < config.selectors.length - 1) {

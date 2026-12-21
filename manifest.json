@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Auto Button Clicker",
-  "version": "1.4.2",
-  "description": "Automatically clicks a target button on the page at a fixed or random interval, with a click limit, element picker, and keyboard shortcut.",
+  "name": "Woodpecker",
+  "version": "1.4.3",
+  "description": "Woodpecker automatically clicks a target button on the page at a fixed or random interval, with a click limit, element picker, iframe support and keyboard shortcut.",
   "permissions": [
     "storage",
     "activeTab",
@@ -12,7 +12,7 @@
     "<all_urls>"
   ],
   "action": {
-    "default_title": "Auto Button Clicker",
+    "default_title": "Woodpecker",
     "default_popup": "popup.html"
   },
   "background": {

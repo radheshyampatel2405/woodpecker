@@ -1,4 +1,6 @@
-# Auto Button Clicker
+# Woodpecker
+
+*Woodpecker taps the button for you, again and again, so you don't have to.*
 
 A Manifest V3 Chrome extension that automatically clicks a button on a web page, at a fixed or random time, with a click limit. It also works for buttons inside iframes and for lists such as "one Send button per row".
 
