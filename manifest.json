@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Woodpecker",
-  "version": "1.4.3",
-  "description": "Woodpecker automatically clicks a target button on the page at a fixed or random interval, with a click limit, element picker, iframe support and keyboard shortcut.",
+  "version": "1.4.4",
+  "description": "Woodpecker clicks a chosen button on a web page at a fixed or random interval, with a click limit and iframe support.",
   "permissions": [
     "storage",
     "activeTab",
