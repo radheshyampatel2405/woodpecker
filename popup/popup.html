@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto Button Clicker</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --border: #d0d7de;
+      --accent: #1a7f37;
+      --accent-fg: #ffffff;
+      --danger: #cf222e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1b1f24;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #3d444d;
+        --accent: #2ea043;
+        --danger: #f85149;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 330px;
+      margin: 0;
+      padding: 14px;
+      font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    h1 { font-size: 15px; margin: 0 0 12px; }
+    label { display: block; margin: 10px 0 4px; font-weight: 600; }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+    }
+    .step { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .step input { flex: 1; width: auto; min-width: 0; }
+    .step .num { flex: 0 0 18px; text-align: center; font-weight: 600; color: var(--muted); }
+    .step button { flex: 0 0 auto; padding: 6px 10px; }
+    button.remove { padding: 6px 9px; color: var(--danger); }
+    button.add { width: 100%; flex: none; font-weight: 500; }
+    .row { display: flex; gap: 8px; }
+    .row > div { flex: 1; }
+    .hint { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .buttons { display: flex; gap: 8px; margin-top: 14px; }
+    button {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: inherit;
+      background: transparent;
+    }
+    button.start { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
+    #status { margin-top: 8px; min-height: 18px; color: var(--muted); }
+    #status.error { color: var(--danger); }
+    .hidden { display: none; }
+    label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: 500; margin: 12px 0 0; cursor: pointer; }
+    label.check input { width: auto; margin: 3px 0 0; flex: none; }
+    label.check small { font-weight: 400; opacity: .7; font-size: 11.5px; line-height: 1.35; }
+    .footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    kbd {
+      padding: 1px 5px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font: inherit;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Auto Button Clicker</h1>
+
+  <label>Buttons to click, in order</label>
+  <div id="steps"></div>
+  <button id="addStep" class="add" type="button">+ Add another button</button>
+  <div class="hint" id="stepsHint"></div>
+
+  <div id="stepDelayGroup" class="hidden">
+    <label for="stepDelay">Wait between buttons (seconds)</label>
+    <input type="number" id="stepDelay" min="0" step="0.1" value="1" />
+  </div>
+
+  <label for="mode">Mode</label>
+  <select id="mode">
+    <option value="fixed">Fixed interval</option>
+    <option value="random">Random range (between min and max)</option>
+  </select>
+
+  <label for="unit">Time unit</label>
+  <select id="unit">
+    <option value="seconds">Seconds</option>
+    <option value="minutes">Minutes</option>
+  </select>
+
+  <div id="fixedGroup">
+    <label for="interval">Interval (<span class="unitName">seconds</span>)</label>
+    <input type="number" id="interval" min="0.1" step="0.1" value="5" />
+  </div>
+
+  <div id="randomGroup" class="hidden">
+    <div class="row">
+      <div>
+        <label for="minDelay">Min (<span class="unitName">seconds</span>)</label>
+        <input type="number" id="minDelay" min="0.1" step="0.1" value="3" />
+      </div>
+      <div>
+        <label for="maxDelay">Max (<span class="unitName">seconds</span>)</label>
+        <input type="number" id="maxDelay" min="0.1" step="0.1" value="8" />
+      </div>
+    </div>
+  </div>
+
+  <label for="maxClicks" id="maxLabel">Max clicks (0 = 50 clicks)</label>
+  <input type="number" id="maxClicks" min="0" step="1" value="0" />
+
+  <div id="onceGroup">
+    <label class="check" for="onceEach">
+      <input type="checkbox" id="onceEach" />
+      <span>Click each matching button only once<br /><small>For lists of buttons (e.g. one Send per row): never clicks the same button twice, and stops when every button was clicked.</small></span>
+    </label>
+  </div>
+
+  <div id="perRoundGroup">
+    <label for="perRound">Clicks per round</label>
+    <input type="number" id="perRound" min="1" max="20" step="1" value="1" />
+  </div>
+
+  <div class="buttons">
+    <button id="startBtn" class="start" type="button">Start</button>
+    <button id="stopBtn" type="button">Stop</button>
+  </div>
+
+  <progress id="progress" class="hidden" value="0" max="1"></progress>
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <div class="footer hint">
+    Shortcut: <kbd id="shortcut">…</kbd> starts / stops.
+    Change it at chrome://extensions/shortcuts
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
