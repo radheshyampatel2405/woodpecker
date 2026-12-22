@@ -778,6 +778,9 @@
         finished: lastResult === "limit",
         timer: worker ? "worker" : "main",
         onceEach: !!(config && config.onceEach),
+        // "running" = Chrome lets this page keep going in the background;
+        // "suspended" = it's waiting for one click on the page (see startAudioKeepAlive).
+        audio: audioCtx ? audioCtx.state : "none",
       });
       if (delay === 0) sendResponse(reply());
       else setTimeout(() => sendResponse(reply()), delay);

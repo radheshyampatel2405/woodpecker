@@ -298,10 +298,15 @@ function renderStatus(s, idleMs = 0, stallMs = Infinity, pausedFor = 0) {
       true
     );
   } else if (s.running) {
+    // Chrome only keeps a page running in the background after the page has had one click.
+    const tip =
+      s.audio === "suspended"
+        ? " Tip: click once anywhere on this page so Chrome keeps it running in the background."
+        : "";
     setStatus(
-      multi
+      (multi
         ? `Running — ${s.clickCount} / ${total} ${noun} (button ${s.step} of ${s.steps})`
-        : `Running — ${s.clickCount} / ${total} ${noun}`
+        : `Running — ${s.clickCount} / ${total} ${noun}`) + tip
     );
   } else {
     setStatus(`Done — ${s.clickCount} / ${total} ${noun}`);
