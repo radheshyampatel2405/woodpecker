@@ -792,6 +792,26 @@
   });
 
   // If the popup/background flips running to false, halt this tab's loop.
+  // ---------------------------------------------------------------------
+  // Diagnostics: Chrome's Page Lifecycle "freeze" / "resume" events tell us
+  // when it paused this page. A frozen page can't finish a write, so we only
+  // record the pause on "resume", when the page is running again. The popup
+  // uses this to explain a stall instead of guessing.
+  // ---------------------------------------------------------------------
+  let frozenAt = 0;
+  document.addEventListener("freeze", () => {
+    frozenAt = Date.now();
+  });
+  document.addEventListener("resume", () => {
+    if (!frozenAt) return;
+    const frozenFor = Date.now() - frozenAt;
+    frozenAt = 0;
+    if (!running) return;
+    try {
+      chrome.storage.local.set({ lastFrozenFor: frozenFor, lastResumeAt: Date.now() }).catch(() => {});
+    } catch (_) {}
+  });
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.running && changes.running.newValue === false && running) {

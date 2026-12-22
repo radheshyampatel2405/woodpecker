@@ -270,7 +270,7 @@ async function sendToTab(tabId, message) {
 // Live counter: shows progress while the popup is open.
 // idleMs: time since the last click (from storage). Shown as a warning when the
 // run looks frozen, which usually means Chrome paused the hidden tab.
-function renderStatus(s, idleMs = 0, stallMs = Infinity) {
+function renderStatus(s, idleMs = 0, stallMs = Infinity, pausedFor = 0) {
   if (!s) return;
   const total = s.maxClicks || 0;
   const showBar = s.running || s.finished;
@@ -284,6 +284,13 @@ function renderStatus(s, idleMs = 0, stallMs = Infinity) {
 
   if (s.running && s.waiting) {
     setStatus(`Waiting for button ${s.step || 1}… ${s.clickCount} / ${total} ${noun}`);
+  } else if (s.running && idleMs > stallMs && pausedFor > 0) {
+    // Confirmed: Chrome froze this tab, and the page recorded it.
+    setStatus(
+      `Chrome paused this tab for ${Math.round(pausedFor / 1000)} s while it was in the background, ` +
+        "so no clicks happened then. Keep the Chrome window open and not minimized, and turn off Memory Saver for this site.",
+      true
+    );
   } else if (s.running && idleMs > stallMs) {
     setStatus(
       `No click for ${Math.round(idleMs / 1000)} s. Chrome may be pausing this tab. ` +
@@ -302,7 +309,7 @@ function renderStatus(s, idleMs = 0, stallMs = Infinity) {
 }
 
 async function refreshStatus() {
-  const st = await chrome.storage.local.get(["tabId", "lastBeatAt", "mode", "unit", "interval", "maxDelay"]);
+  const st = await chrome.storage.local.get(["tabId", "lastBeatAt", "lastFrozenFor", "lastResumeAt", "mode", "unit", "interval", "maxDelay"]);
   if (st.tabId == null) return;
   let s;
   try {
@@ -315,7 +322,9 @@ async function refreshStatus() {
   const delayMs = (st.mode === "random" ? Number(st.maxDelay) || 8 : Number(st.interval) || 5) * factor;
   const stallMs = Math.max(15000, delayMs * 4);
   const idleMs = st.lastBeatAt ? Date.now() - st.lastBeatAt : 0;
-  renderStatus(s, idleMs, stallMs);
+  // A pause counts only if it happened after the last click.
+  const pausedFor = st.lastResumeAt && st.lastResumeAt > (st.lastBeatAt || 0) ? st.lastFrozenFor || 0 : 0;
+  renderStatus(s, idleMs, stallMs, pausedFor);
 }
 
 let starting = false; // ignore a second click while Start is being handled

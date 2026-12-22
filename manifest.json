@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Woodpecker",
-  "version": "1.4.9",
+  "version": "1.5.0",
   "description": "Woodpecker clicks a chosen button on a web page at a fixed or random interval, with a click limit and iframe support.",
   "permissions": [
     "storage",
