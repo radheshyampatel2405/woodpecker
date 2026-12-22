@@ -121,6 +121,55 @@
     }
   }
 
+  // Chrome slows down, and can discard, a hidden tab that is not making sound.
+  // A tab that is playing audio is exempt, so while a run is active we play a tone
+  // that is far too quiet to hear (gain 0.00001).
+  let audioCtx = null;
+  let audioOsc = null;
+  let audioResumeOn = false;
+  const resumeAudio = () => {
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  };
+
+  function startAudioKeepAlive() {
+    try {
+      if (audioCtx) return resumeAudio();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      gain.gain.value = 0.00001;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      audioOsc = osc;
+      resumeAudio();
+      if (audioCtx.state === "suspended" && !audioResumeOn) {
+        // Chrome may need one click on the page before audio can start; the Pick click counts.
+        audioResumeOn = true;
+        document.addEventListener("pointerdown", resumeAudio, true);
+        document.addEventListener("keydown", resumeAudio, true);
+      }
+    } catch (_) {}
+  }
+
+  function stopAudioKeepAlive() {
+    if (audioResumeOn) {
+      document.removeEventListener("pointerdown", resumeAudio, true);
+      document.removeEventListener("keydown", resumeAudio, true);
+      audioResumeOn = false;
+    }
+    try {
+      if (audioOsc) audioOsc.stop();
+    } catch (_) {}
+    try {
+      if (audioCtx) audioCtx.close().catch(() => {});
+    } catch (_) {}
+    audioOsc = null;
+    audioCtx = null;
+  }
+
   function releaseKeepAlive() {
     lockWanted = false;
     if (releaseLock) {
@@ -376,6 +425,7 @@
     clearTimer();
     stopWaiting();
     releaseKeepAlive();
+    stopAudioKeepAlive();
     running = false;
   }
 
@@ -489,6 +539,7 @@
     graceStart = 0;
     running = true;
     acquireKeepAlive();
+    startAudioKeepAlive();
     schedule(nextDelayMs());
   }
 
